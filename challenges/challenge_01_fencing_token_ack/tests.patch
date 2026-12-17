@@ -1,0 +1,33 @@
+diff --git a/tests/unit_and_concurrency.rs b/tests/unit_and_concurrency.rs
+index dfde2fc..f96c5e0 100644
+--- a/tests/unit_and_concurrency.rs
++++ b/tests/unit_and_concurrency.rs
+@@ -130,3 +130,28 @@ fn multithreaded_claim_never_double_leases() {
+     all_ids.dedup();
+     assert_eq!(all_ids.len(), NUM_JOBS);
+ }
++
++#[test]
++fn stale_lease_token_ack_rejected_after_reclaim() {
++    let clock = Arc::new(ManualClock::new(0));
++    let q = LeaseQueue::new(
++        Arc::clone(&clock),
++        QueueConfig {
++            lease_duration_ms: 50,
++            max_attempts: 3,
++            base_backoff_ms: 10,
++            max_backoff_ms: 50,
++        },
++    )
++    .expect("cfg");
++    let EnqueueOutcome::Enqueued { job_id } = q.enqueue("j", "c1-k").expect("enq") else {
++        panic!("expected Enqueued");
++    };
++    let old_claim = q.claim("w1").expect("c1").expect("job");
++    clock.advance(60);
++    assert_eq!(q.requeue_expired().expect("req"), 1);
++    clock.advance(20);
++    let new_claim = q.claim("w2").expect("c2").expect("job");
++    assert!(q.ack(job_id, old_claim.lease_token).is_err());
++    q.ack(job_id, new_claim.lease_token).expect("new ack");
++}

@@ -1,0 +1,6 @@
+/target/
+*.jsonl
+*.tmp
+.DS_Store
+# Keep proptest-regressions tracked for deterministic failure reproduction:
+!proptest-regressions/

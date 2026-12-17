@@ -1,0 +1,37 @@
+diff --git a/tests/unit_and_concurrency.rs b/tests/unit_and_concurrency.rs
+index dfde2fc..06c53a1 100644
+--- a/tests/unit_and_concurrency.rs
++++ b/tests/unit_and_concurrency.rs
+@@ -130,3 +130,32 @@ fn multithreaded_claim_never_double_leases() {
+     all_ids.dedup();
+     assert_eq!(all_ids.len(), NUM_JOBS);
+ }
++
++#[test]
++fn recovered_dlq_job_preserves_idempotency_key() {
++    let tmp = NamedTempFile::new().expect("tmp");
++    let path = tmp.path().to_path_buf();
++    let clock = Arc::new(ManualClock::new(0));
++    let cfg = QueueConfig {
++        lease_duration_ms: 50,
++        max_attempts: 1,
++        base_backoff_ms: 10,
++        max_backoff_ms: 10,
++    };
++    {
++        let q = LeaseQueue::with_log(Arc::clone(&clock), cfg.clone(), &path).expect("init");
++        q.enqueue("once", "c2-idem").expect("enq");
++        let c = q.claim("w1").expect("claim").expect("job");
++        let st = q.nack(c.job_id, c.lease_token, "fatal").expect("nack");
++        assert!(matches!(st, JobState::DeadLetter { .. }));
++    }
++    let rec = LeaseQueue::recover(&path, Arc::clone(&clock), cfg).expect("recover");
++    let outcome = rec.enqueue("once", "c2-idem").expect("re-enq");
++    assert!(matches!(
++        outcome,
++        EnqueueOutcome::Duplicate {
++            state: JobState::DeadLetter { .. },
++            ..
++        }
++    ));
++}

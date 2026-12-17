@@ -1,0 +1,19 @@
+diff --git a/src/queue.rs b/src/queue.rs
+index 98036d5..9b6adcc 100644
+--- a/src/queue.rs
++++ b/src/queue.rs
+@@ -185,9 +185,11 @@ impl<C: Clock> LeaseQueue<C> {
+                             guard.next_lease_token = lease_token + 1;
+                         }
+                     }
+-                    guard
+-                        .idempotency_index
+-                        .insert(job.idempotency_key.clone(), job.id);
++                    if !matches!(job.state, JobState::DeadLetter { .. }) {
++                        guard
++                            .idempotency_index
++                            .insert(job.idempotency_key.clone(), job.id);
++                    }
+                     guard.jobs.insert(job.id, job);
+                 }
+                 LogEvent::DlqDrained { job_ids } => {

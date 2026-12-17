@@ -1,0 +1,23 @@
+diff --git a/src/queue.rs b/src/queue.rs
+index 671fe16..98036d5 100644
+--- a/src/queue.rs
++++ b/src/queue.rs
+@@ -363,10 +363,16 @@ impl<C: Clock> LeaseQueue<C> {
+                 .ok_or(QueueError::JobNotFound(job_id))?;
+             match &job.state {
+                 JobState::InFlight {
+-                    lease_token: _current_tok,
++                    lease_token: current_tok,
+                     ..
+                 } => {
+-                    // BUG: skips lease_token fencing check on ack
++                    if *current_tok != lease_token {
++                        return Err(QueueError::StaleLeaseToken {
++                            job_id,
++                            expected: *current_tok,
++                            got: lease_token,
++                        });
++                    }
+                 }
+                 _ => {
+                     return Err(QueueError::InvalidState {
